@@ -353,7 +353,7 @@
   /* ---------- rendu : morceaux réutilisables ---------- */
   function renderHeader() {
     const p = S.cliente.prenom;
-    $("#hello").textContent = p ? `Bonjour ${p}` : "Bonjour";
+    $("#hello").textContent = LECTURE ? (p || "Cliente") : p ? `Bonjour ${p}` : "Bonjour";
     renderSync();
   }
   function renderSync() {
@@ -964,6 +964,39 @@
       </section>`;
   }
 
+  // Courbe « Mon poids » (pesées + moyenne sur 7 jours), partagée par Progression et la vue coach
+  function carteMonPoids(b, series) {
+    const depart = Number(S.cliente.depart) || series[0].w;
+    const visibles = series.filter((p) => p.d >= b.de);
+    const serieGraph = visibles.length >= 2 ? visibles : series.slice(-2);
+    return `
+      <section class="card chart">
+        <h2>Mon poids</h2>
+        <p class="lead">Les points bougent avec l'eau, c'est normal. La courbe, elle, montre la vraie tendance.</p>
+        ${chartSvg(serieGraph, S.periode === "tout" ? depart : null)}
+        <div class="legend"><span><i style="background:#EE6055"></i>Moyenne sur 7 jours</span><span><i style="background:#82A38B;opacity:.6"></i>Pesées</span>${S.periode === "tout" ? '<span><i style="background:none;border-top:2px dashed #82A38B;height:0"></i>Départ</span>' : ""}</div>
+      </section>`;
+  }
+
+  // Vue de Nathan (lien « Ouvrir le tableau de suivi » du dashboard, &lecture=1) :
+  // seulement le palier actuel, la courbe de poids et les pas, avec le choix de la période.
+  function viewCoach() {
+    const b = bornesPeriode();
+    const series = weightSeries();
+    const pal = lastBefore("palier", today(), true);
+    const onglets = `<div class="periodes">${PERIODES.map(([v, l]) => `<button type="button" data-periode="${v}" class="${S.periode === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
+    return `
+      ${onglets}
+      <section class="card">
+        <div class="eyebrow">Palier actuel</div>
+        ${pal ? `<p style="margin:6px 0 0;font:400 34px/1.1 var(--serif)">${fr(pal.value, 0)} <small style="font:600 15px var(--sans);color:var(--foret-douce)">kcal</small></p>
+          <p class="lead" style="margin:4px 0 0">depuis le ${shortDate(pal.date)} (${diffDays(today(), pal.date)} j)${has(S.cliente.maintKcal) ? ` · maintenance optimisée ${fr(S.cliente.maintKcal, 0)} kcal` : ""}</p>`
+        : `<p class="lead" style="margin:6px 0 0">Pas encore de palier.</p>`}
+      </section>
+      ${series.length ? carteMonPoids(b, series) : `<section class="card empty">Pas encore de pesée.</section>`}
+      ${pasCard(b)}`;
+  }
+
   function viewProgres() {
     const b = bornesPeriode();
     const series = weightSeries();
@@ -1037,8 +1070,6 @@
     const avant = series.filter((p) => p.d < b.de);
     const ref = S.periode === "tout" ? depart : (avant.length ? avant[avant.length - 1].avg : null);
     const varP = ref !== null ? last.avg - ref : null;
-    const visibles = series.filter((p) => p.d >= b.de);
-    const serieGraph = visibles.length >= 2 ? visibles : series.slice(-2);
 
     return `
       ${onglets}
@@ -1051,12 +1082,7 @@
         ${varP !== null && S.periode !== "tout" ? `<div class="note" style="margin-top:12px">${b.lib.charAt(0).toUpperCase() + b.lib.slice(1)} : <b>${varP > 0 ? "+" : varP < 0 ? "−" : ""}${fr(Math.abs(varP))} kg</b></div>` : ""}
       </section>
 
-      <section class="card chart">
-        <h2>Mon poids</h2>
-        <p class="lead">Les points bougent avec l'eau, c'est normal. La courbe, elle, montre la vraie tendance.</p>
-        ${chartSvg(serieGraph, S.periode === "tout" ? depart : null)}
-        <div class="legend"><span><i style="background:#EE6055"></i>Moyenne sur 7 jours</span><span><i style="background:#82A38B;opacity:.6"></i>Pesées</span>${S.periode === "tout" ? '<span><i style="background:none;border-top:2px dashed #82A38B;height:0"></i>Départ</span>' : ""}</div>
-      </section>
+      ${carteMonPoids(b, series)}
 
       ${series3}
       ${pasCard(b)}
@@ -1423,6 +1449,7 @@
       return;
     }
     if (!S.cliente.formDate) { nav.hidden = true; $("#view").innerHTML = viewOnboarding(); return; }
+    if (LECTURE) { nav.hidden = true; $("#view").innerHTML = viewCoach(); return; }
     nav.hidden = false;
     const views = { progres: viewProgres, parcours: viewParcours, outils: viewOutils, reperes: viewReperes };
     const ancien = $("#semaine");
