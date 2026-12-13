@@ -79,7 +79,7 @@
   const KEY_QUEUE = () => `phenix:queue:${code}`;
 
   /* ---------- état ---------- */
-  const cached = code && !LECTURE ? store.get(KEY_DATA()) : null;
+  const cached = code && (!LECTURE || DEMO) ? store.get(KEY_DATA()) : null; // démo : la consultation relit les données de démo
   const S = {
     cliente: (cached && cached.cliente) || {},
     entries: (cached && cached.entries) || {},
@@ -89,7 +89,6 @@
     drafts: {},
     touched: {},
     modif: {},       // journées complètes rouvertes avec « Modifier ma journée »
-    hebdoPlusTard: {}, // dimanches où la cliente a choisi de remplir sa journée avant le point hebdo
     periode: "7",    // Progression : 7, 30 ou tout
     ouverts: {},     // Outils : calculateurs dépliés
     ob: null,        // formulaire de départ en cours
@@ -346,8 +345,8 @@
     if (n.error) return true;
     return !sameEntry(n.entry, S.entries[day] || {});
   }
-  // point hebdo du dimanche validé = calories moyennes et tour de taille enregistrés (protéines facultatives)
-  const hebdoFait = (day) => { const e = S.entries[day] || {}; return typeof e.kcal === "number" && typeof e.taille === "number"; };
+  // point hebdo du dimanche validé = calories moyennes enregistrées (protéines et tour de taille facultatifs)
+  const hebdoFait = (day) => typeof (S.entries[day] || {}).kcal === "number";
   function saveLabel(day) {
     const e = S.entries[day] || {};
     return !isDirty(day) && MATIN.some((k) => e[k] !== undefined) ? "Enregistré ✓" : "Enregistrer";
@@ -722,12 +721,12 @@
     // parce qu'il était tout en bas). Le résumé de la semaine est dans une carte à part.
     const dimanche = isSunday(day);
     const hebdoOk = hebdoFait(day);
-    const hebdoDabord = dimanche && !hebdoOk && !LECTURE && !S.hebdoPlusTard[day];
+    const hebdoDabord = dimanche && !hebdoOk;
     const carteHebdo = dimanche ? `
       <section class="card week${hebdoOk ? "" : " urgent"}">
         <div class="eyebrow">Dimanche · avant l'atelier${hebdoOk ? " · fait ✓" : ""}</div>
         <h2>Point hebdo</h2>
-        <p class="lead">${hebdoOk ? "Tes mesures de la semaine." : "À remplir en premier : tes 3 mesures de la semaine."}</p>
+        <p class="lead">${hebdoOk ? "Tes mesures de la semaine." : "À remplir en premier, avant ta journée."}</p>
         <div class="field">
           ${lab("kcal", "Calories · moyenne de la semaine")}
           <div class="hint">SnapCalorie → Charts → ligne « Daily Average »</div>
@@ -738,14 +737,13 @@
           ${numField("prot", d.prot, "g", has(S.cliente.cibleProt) ? `Cible : ${fr(S.cliente.cibleProt, 0)} g` : "Ex : 110", "numeric")}
         </div>
         <div class="field">
-          ${lab("taille", "Tour de taille", "au nombril, à jeun")}
+          ${lab("taille", "Tour de taille", "facultatif · au nombril, à jeun")}
           ${numField("taille", d.taille, "cm", lastBefore("taille", day) ? fr(lastBefore("taille", day).value) : "Ex : 94")}
         </div>
         <div class="field">
           ${lab("pas", "Pas · moyenne de la semaine", "calculée toute seule")}
           <div class="hint" id="pas-moy" style="margin-bottom:0">${pasMoyenTexte(day, d)}</div>
         </div>
-        ${hebdoDabord ? `<button type="button" class="lien-discret" data-act="hebdo-plus-tard">Remplir d'abord ma journée</button>` : ""}
       </section>` : "";
     const carteResume = dimanche ? `
       <section class="card">
@@ -1658,11 +1656,9 @@
     if (a === "save-hebdo") {
       const d = draftFor(S.day);
       if (toNum(d.kcal) === "") { toast("Note tes calories moyennes de la semaine"); return; }
-      if (toNum(d.taille) === "") { toast("Note ton tour de taille"); return; }
       saveDay();
       if (hebdoFait(S.day)) { toast("Point hebdo enregistré ✓ Place à ta journée"); scrollTo(0, 0); }
     }
-    if (a === "hebdo-plus-tard") { S.hebdoPlusTard[S.day] = true; render(); scrollTo(0, 0); }
     if (a === "save-reperes") saveReperes();
     if (a === "save-objectif") saveObjectif();
     if (a === "go-objectif") { S.tab = "reperes"; render(); setTimeout(() => $("#objectif")?.scrollIntoView({ behavior: "smooth" }), 50); }
