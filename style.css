@@ -383,3 +383,9 @@ textarea:focus { outline: none; border-color: var(--sauge); box-shadow: 0 0 0 4p
 
 /* consultation (Nathan) : retour à la vue coach depuis l'appli complète */
 .vue-switch { margin: 0 0 14px; }
+
+/* Dimanche : point hebdo à remplir en premier, en rouge */
+.card.week.urgent { background: #FFF1EC; border: 2px solid var(--corail-fonce); box-shadow: 0 0 0 4px rgba(216, 72, 61, .10), var(--ombre); }
+.card.week.urgent .eyebrow { color: var(--corail-fonce); }
+.card.week.urgent .field { border-top-color: #F6CFC4; }
+.lien-discret { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--foret-douce); font-size: 14px; text-decoration: underline; padding: 6px; }

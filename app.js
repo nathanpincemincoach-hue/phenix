@@ -89,6 +89,7 @@
     drafts: {},
     touched: {},
     modif: {},       // journées complètes rouvertes avec « Modifier ma journée »
+    hebdoPlusTard: {}, // dimanches où la cliente a choisi de remplir sa journée avant le point hebdo
     periode: "7",    // Progression : 7, 30 ou tout
     ouverts: {},     // Outils : calculateurs dépliés
     ob: null,        // formulaire de départ en cours
@@ -345,6 +346,8 @@
     if (n.error) return true;
     return !sameEntry(n.entry, S.entries[day] || {});
   }
+  // point hebdo du dimanche validé = calories moyennes et tour de taille enregistrés (protéines facultatives)
+  const hebdoFait = (day) => { const e = S.entries[day] || {}; return typeof e.kcal === "number" && typeof e.taille === "number"; };
   function saveLabel(day) {
     const e = S.entries[day] || {};
     return !isDirty(day) && MATIN.some((k) => e[k] !== undefined) ? "Enregistré ✓" : "Enregistrer";
@@ -714,16 +717,17 @@
         <b>Règle des 72 h :</b> attends au moins 3 jours d'observation avant de bouger.</div>`;
     }
 
-    const week = isSunday(day) ? `
-      <section class="card week">
-        <div class="eyebrow">Dimanche · avant l'atelier</div>
+    // Dimanche : tant que le point hebdo (calories, protéines, tour de taille) n'est pas validé,
+    // il passe en premier, en rouge, à la place de la journée habituelle (les clientes l'oubliaient
+    // parce qu'il était tout en bas). Le résumé de la semaine est dans une carte à part.
+    const dimanche = isSunday(day);
+    const hebdoOk = hebdoFait(day);
+    const hebdoDabord = dimanche && !hebdoOk && !LECTURE && !S.hebdoPlusTard[day];
+    const carteHebdo = dimanche ? `
+      <section class="card week${hebdoOk ? "" : " urgent"}">
+        <div class="eyebrow">Dimanche · avant l'atelier${hebdoOk ? " · fait ✓" : ""}</div>
         <h2>Point hebdo</h2>
-        <p class="lead">Ta semaine en un coup d'œil, puis 3 mesures à noter.</p>
-        ${resumeSemaine(day)}
-        <div class="field">
-          ${lab("taille", "Tour de taille", "au nombril, à jeun")}
-          ${numField("taille", d.taille, "cm", lastBefore("taille", day) ? fr(lastBefore("taille", day).value) : "Ex : 94")}
-        </div>
+        <p class="lead">${hebdoOk ? "Tes mesures de la semaine." : "À remplir en premier : tes 3 mesures de la semaine."}</p>
         <div class="field">
           ${lab("kcal", "Calories · moyenne de la semaine")}
           <div class="hint">SnapCalorie → Charts → ligne « Daily Average »</div>
@@ -734,11 +738,23 @@
           ${numField("prot", d.prot, "g", has(S.cliente.cibleProt) ? `Cible : ${fr(S.cliente.cibleProt, 0)} g` : "Ex : 110", "numeric")}
         </div>
         <div class="field">
+          ${lab("taille", "Tour de taille", "au nombril, à jeun")}
+          ${numField("taille", d.taille, "cm", lastBefore("taille", day) ? fr(lastBefore("taille", day).value) : "Ex : 94")}
+        </div>
+        <div class="field">
           ${lab("pas", "Pas · moyenne de la semaine", "calculée toute seule")}
           <div class="hint" id="pas-moy" style="margin-bottom:0">${pasMoyenTexte(day, d)}</div>
         </div>
-      </section>` : (bravo ? "" : `
-      <div class="note" style="margin-bottom:14px">Le <b>point hebdo</b> (tour de taille, moyennes de calories et de protéines) se remplit le dimanche matin, avant l'atelier.</div>`);
+        ${hebdoDabord ? `<button type="button" class="lien-discret" data-act="hebdo-plus-tard">Remplir d'abord ma journée</button>` : ""}
+      </section>` : "";
+    const carteResume = dimanche ? `
+      <section class="card">
+        <div class="eyebrow">Ma semaine</div>
+        <h2>En un coup d'œil</h2>
+        ${resumeSemaine(day)}
+      </section>` : "";
+    const week = dimanche ? (hebdoOk ? carteResume + carteHebdo : carteHebdo + carteResume) : (bravo ? "" : `
+      <div class="note" style="margin-bottom:14px">Le <b>point hebdo</b> (moyennes de calories et de protéines, tour de taille) se remplit le dimanche matin, avant l'atelier.</div>`);
 
     // Ma phase : affichée chaque jour, modifiable à tout moment
     const avant = phaseAvant(day);
@@ -830,11 +846,12 @@
         <button data-act="next" aria-label="Jour suivant" ${off <= 0 ? "disabled" : ""}>›</button>
       </div>
 
-      ${bravo ? cartesBravo(day, d) : formulaire}
+      ${hebdoDabord ? "" : bravo ? cartesBravo(day, d) : formulaire}
 
       ${week}
 
-      ${bravo && !isSunday(day) ? "" : `<button class="save" data-act="save" ${isDirty(day) ? "" : "disabled"}>${saveLabel(day)}</button>`}`;
+      ${hebdoDabord ? `<button class="save" data-act="save-hebdo">Valider mon point hebdo</button>`
+        : bravo && !dimanche ? "" : `<button class="save" data-act="save" ${isDirty(day) ? "" : "disabled"}>${saveLabel(day)}</button>`}`;
   }
 
   // Échelle serrée : on veut lire des variations de 300-500 g sur 4-5 jours.
@@ -1638,6 +1655,14 @@
     if (a === "prev") { S.day = addDays(S.day, -1); render(); }
     if (a === "next") { S.day = addDays(S.day, 1); render(); }
     if (a === "save") saveDay();
+    if (a === "save-hebdo") {
+      const d = draftFor(S.day);
+      if (toNum(d.kcal) === "") { toast("Note tes calories moyennes de la semaine"); return; }
+      if (toNum(d.taille) === "") { toast("Note ton tour de taille"); return; }
+      saveDay();
+      if (hebdoFait(S.day)) { toast("Point hebdo enregistré ✓ Place à ta journée"); scrollTo(0, 0); }
+    }
+    if (a === "hebdo-plus-tard") { S.hebdoPlusTard[S.day] = true; render(); scrollTo(0, 0); }
     if (a === "save-reperes") saveReperes();
     if (a === "save-objectif") saveObjectif();
     if (a === "go-objectif") { S.tab = "reperes"; render(); setTimeout(() => $("#objectif")?.scrollIntoView({ behavior: "smooth" }), 50); }
