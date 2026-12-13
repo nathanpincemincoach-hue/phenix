@@ -994,7 +994,8 @@
         : `<p class="lead" style="margin:6px 0 0">Pas encore de palier.</p>`}
       </section>
       ${series.length ? carteMonPoids(b, series) : `<section class="card empty">Pas encore de pesée.</section>`}
-      ${pasCard(b)}`;
+      ${pasCard(b)}
+      <button class="btn2" data-act="vue-complete">Voir l'appli complète de ${esc(S.cliente.prenom || "la cliente")}</button>`;
   }
 
   function viewProgres() {
@@ -1449,12 +1450,14 @@
       return;
     }
     if (!S.cliente.formDate) { nav.hidden = true; $("#view").innerHTML = viewOnboarding(); return; }
-    if (LECTURE) { nav.hidden = true; $("#view").innerHTML = viewCoach(); return; }
+    // consultation : vue coach par défaut, appli complète (lecture seule) sur demande
+    if (LECTURE && !S.vueComplete) { nav.hidden = true; $("#view").innerHTML = viewCoach(); return; }
     nav.hidden = false;
     const views = { progres: viewProgres, parcours: viewParcours, outils: viewOutils, reperes: viewReperes };
     const ancien = $("#semaine");
     if (ancien) bandeauFin = ancien.scrollWidth - ancien.clientWidth - ancien.scrollLeft;
-    $("#view").innerHTML = (views[S.tab] || viewJour)();
+    $("#view").innerHTML = (LECTURE ? `<button class="btn2 vue-switch" data-act="vue-coach">← Revenir à la vue coach</button>` : "") +
+      (views[S.tab] || viewJour)();
     if (LECTURE) $("#view").querySelectorAll("input, textarea").forEach((i) => { i.disabled = true; });
     caleBandeau();
   }
@@ -1601,7 +1604,7 @@
     if (jour) { S.day = jour.dataset.day; render(); return; }
 
     // en consultation, seuls les onglets et le changement de jour répondent
-    if (LECTURE && !ev.target.closest('[data-act="prev"], [data-act="next"], [data-act="info-phase"], [data-act="modifier"], [data-act="deplier"]')) return;
+    if (LECTURE && !ev.target.closest('[data-act="prev"], [data-act="next"], [data-act="info-phase"], [data-act="modifier"], [data-act="deplier"], [data-act="vue-complete"], [data-act="vue-coach"]')) return;
 
     const chip = ev.target.closest("[data-set]");
     if (chip) {
@@ -1631,6 +1634,7 @@
     const act = ev.target.closest("[data-act]");
     if (!act) return;
     const a = act.dataset.act;
+    if (a === "vue-complete" || a === "vue-coach") { S.vueComplete = a === "vue-complete"; render(); window.scrollTo(0, 0); return; }
     if (a === "prev") { S.day = addDays(S.day, -1); render(); }
     if (a === "next") { S.day = addDays(S.day, 1); render(); }
     if (a === "save") saveDay();
